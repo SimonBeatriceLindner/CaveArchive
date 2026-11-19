@@ -12,18 +12,25 @@ import androidx.work.WorkerParameters
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
-class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
+
+    companion object {
+        const val KEY_FORCE_ARCHIVE_ID = "force_archive_id"
+    }
 
     override suspend fun doWork(): Result = withContext(Dispatchers.IO) {
         val sharedPrefs = applicationContext.getSharedPreferences("CaveArchivePrefs", Context.MODE_PRIVATE)
         val folderUriStr = sharedPrefs.getString("selected_folder_uri", null) ?: return@withContext Result.failure()
         val folderUri = folderUriStr.toUri()
 
-        // Carica tutti gli archivi e filtra quelli con auto-sync attivo
+        // Carica tutti gli archivi
         val allArchives = loadSettings(applicationContext, folderUri)
-        val autoSyncArchives = allArchives.filter { it.isAutoSync }
+        val forceArchiveId = inputData.getInt(KEY_FORCE_ARCHIVE_ID, -1)
+        
+        // Filtra quelli con auto-sync attivo, oppure includi esplicitamente quello appena caricato
+        val targetArchives = allArchives.filter { it.isAutoDownload || it.id == forceArchiveId }
 
-        if (autoSyncArchives.isEmpty()) return@withContext Result.success()
+        if (targetArchives.isEmpty()) return@withContext Result.success()
 
         var overallSuccess = true
         var updatedCount = 0
@@ -31,7 +38,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
         try {
             val token = getOneDriveToken(applicationContext) ?: return@withContext Result.retry()
 
-            for (archive in autoSyncArchives) {
+            for (archive in targetArchives) {
                 try {
                     val folderIdOrUrl = archive.url.trim()
                     if (folderIdOrUrl.isBlank()) continue
@@ -49,13 +56,13 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
 
                     if (remoteModifiedTime.isNotEmpty() && remoteModifiedTime == lastSyncTime) continue
 
-                    val (success, _, totalUpdates) = syncOneDriveFolder(
+                    val (success, _, totalUpdates) = downloadOneDriveFolder(
                         applicationContext,
                         null,
                         archive,
                         folderUri,
-                        { _, _ -> },
-                        { _, _ -> }
+                        { msg, color -> AppLogBus.emitLog(msg, color, applicationContext) },
+                        { msg, color -> AppLogBus.emitLog(msg, color, applicationContext) }
                     )
 
                     if (success) {
@@ -75,7 +82,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             if (updatedCount > 0) {
                 showNotification(
                     applicationContext.getString(R.string.app_name),
-                    applicationContext.getString(R.string.sync_completed) + " ($updatedCount archives updated)"
+                    applicationContext.getString(R.string.download_completed) + " ($updatedCount archives updated)"
                 )
             }
 
@@ -103,7 +110,7 @@ class SyncWorker(context: Context, params: WorkerParameters) : CoroutineWorker(c
             null
         }
 
-        val notificationBuilder = NotificationCompat.Builder(applicationContext, "sync_channel")
+        val notificationBuilder = NotificationCompat.Builder(applicationContext, "download_channel")
             .setSmallIcon(R.drawable.ic_notification)
             .setContentTitle(title)
             .setContentText(message)

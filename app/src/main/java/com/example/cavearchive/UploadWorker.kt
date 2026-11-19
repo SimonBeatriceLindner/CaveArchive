@@ -22,6 +22,9 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         const val KEY_ARCHIVE_ID = "archive_id"
         const val KEY_ARCHIVE_NAME = "archive_name"
         const val KEY_ARCHIVE_URL = "archive_url"
+        const val KEY_REPOSITORY_TYPE = "repository_type"
+        const val KEY_FTP_USERNAME = "ftp_username"
+        const val KEY_FTP_PASSWORD = "ftp_password"
         const val KEY_SURVEY_ID = "survey_id"
         const val KEY_SURVEY_NAME = "survey_name"
         const val KEY_NEW_NAME = "new_name"
@@ -40,10 +43,21 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         val archiveId = inputData.getInt(KEY_ARCHIVE_ID, 0)
         val archiveName = inputData.getString(KEY_ARCHIVE_NAME) ?: ""
         val archiveUrl = inputData.getString(KEY_ARCHIVE_URL) ?: ""
+        val repoTypeName = inputData.getString(KEY_REPOSITORY_TYPE) ?: "ONEDRIVE"
+        val repoType = try { RepositoryType.valueOf(repoTypeName) } catch (_: Exception) { RepositoryType.ONEDRIVE }
+        val ftpUsername = inputData.getString(KEY_FTP_USERNAME) ?: ""
+        val ftpPassword = inputData.getString(KEY_FTP_PASSWORD) ?: ""
         val uploadType = inputData.getString(KEY_UPLOAD_TYPE) ?: "survey"
         val newName = inputData.getString(KEY_NEW_NAME) ?: ""
 
-        val archive = ArchiveConfig(id = archiveId, name = archiveName, url = archiveUrl)
+        val archive = ArchiveConfig(
+            id = archiveId,
+            name = archiveName,
+            url = archiveUrl,
+            repositoryType = repoType,
+            ftpUsername = ftpUsername,
+            ftpPassword = ftpPassword
+        )
 
         val notificationId = System.currentTimeMillis().toInt()
         showForegroundNotification(notificationId, newName)
@@ -52,10 +66,12 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
         var lastErrorMessage = ""
 
         try {
-            val token = getOneDriveToken(applicationContext)
-            if (token == null) {
-                showFailureNotification(newName, "Autenticazione OneDrive non disponibile. Effettua il login nell'app.")
-                return@withContext Result.failure()
+            if (archive.repositoryType == RepositoryType.ONEDRIVE) {
+                val token = getOneDriveToken(applicationContext)
+                if (token == null) {
+                    showFailureNotification(newName, "Autenticazione OneDrive non disponibile. Effettua il login nell'app.")
+                    return@withContext Result.failure()
+                }
             }
 
             if (uploadType == "dem") {
@@ -67,13 +83,15 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     archive = archive,
                     fileUri = demFileUriStr.toUri(),
                     fileName = demFileName,
-                    onLog = { msg, _ -> lastErrorMessage = msg }
+                    onLog = { msg, color -> 
+                        lastErrorMessage = msg
+                        AppLogBus.emitLog(msg, color, applicationContext)
+                    }
                 )
                 uploadSuccess = true
             } else {
                 val surveyId = inputData.getInt(KEY_SURVEY_ID, 0)
                 val surveyName = inputData.getString(KEY_SURVEY_NAME) ?: newName
-                val uploadGeopoint = inputData.getBoolean(KEY_UPLOAD_GEOPOINT, true)
                 val junctionsJsonStr = inputData.getString(KEY_JUNCTIONS_JSON) ?: "[]"
 
                 val junctions = mutableListOf<JunctionData>()
@@ -95,12 +113,29 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                     localFolderUri = localFolderUri,
                     survey = SurveyInfo(id = surveyId, name = surveyName),
                     newName = newName,
-                    uploadGeopoint = uploadGeopoint,
                     junctions = junctions,
-                    onLog = { msg, _ -> lastErrorMessage = msg }
+                    onLog = { msg, color -> 
+                        lastErrorMessage = msg
+                        AppLogBus.emitLog(msg, color, applicationContext)
+                    }
                 )
                 uploadSuccess = true
             }
+
+            // Trigger an immediate sync after a successful upload
+            val downloadRequest = androidx.work.OneTimeWorkRequestBuilder<DownloadWorker>()
+                .setInputData(
+                    androidx.work.workDataOf(
+                        DownloadWorker.KEY_FORCE_ARCHIVE_ID to archive.id
+                    )
+                )
+                .setConstraints(
+                    androidx.work.Constraints.Builder()
+                        .setRequiredNetworkType(androidx.work.NetworkType.CONNECTED)
+                        .build()
+                )
+                .build()
+            androidx.work.WorkManager.getInstance(applicationContext).enqueue(syncRequest)
 
             showSuccessNotification(newName)
             return@withContext Result.success()
@@ -154,11 +189,11 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun showSuccessNotification(name: String) {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             applicationContext, 0, intent,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
@@ -175,11 +210,11 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
 
     private fun showFailureNotification(name: String, errorMsg: String) {
         val intent = Intent(applicationContext, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
         }
         val pendingIntent = PendingIntent.getActivity(
             applicationContext, 0, intent,
-            PendingIntent.FLAG_IMMUTABLE
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
 
         val notificationManager = applicationContext.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager

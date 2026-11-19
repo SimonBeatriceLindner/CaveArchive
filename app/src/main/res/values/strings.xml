@@ -3,11 +3,11 @@
 
     <!-- Main Screen -->
     <string name="app_title">CaveArchive</string>
-    <string name="main_subtitle">Synchronize TopoDroid surveys to OneDrive</string>
-    <string name="btn_sync">Sync</string>
-    <string name="btn_stop_sync">Stop Sync</string>
-    <string name="btn_onedrive_login">OneDrive Login</string>
-    <string name="status_syncing">Syncing...</string>
+    <string name="main_subtitle">Download and synchronize TopoDroid surveys to remote repositories</string>
+    <string name="btn_download">Download</string>
+    <string name="btn_stop_download">Stop Download</string>
+    <string name="btn_onedrive_login">OneDrive Login needed, go to the archive settings and sign in using your OneDrive account</string>
+    <string name="status_downloading">Downloading...</string>
     <string name="status_stopping">Stopping...</string>
     <string name="label_configuration">Configuration:</string>
     <string name="label_folder">Folder: %1$s</string>
@@ -34,12 +34,12 @@
 
     <!-- OneDrive Migration Notice Dialog -->
     <string name="onedrive_notice_title">Important Notice: OneDrive Migration</string>
-    <string name="onedrive_notice_message">We are moving remote file management from Google Drive to Microsoft OneDrive. Please be aware that repositories and synchronization will be transitioned to OneDrive in upcoming updates. Simply move all the archive files into OneDrive folders and use the sharing link within CaveArchive, just as you have been doing until now with Google Drive. Read more on our site</string>
+    <string name="onedrive_notice_message">We are moving remote file management from Google Drive to Microsoft OneDrive. Please be aware that repositories and downloading will be transitioned to OneDrive in upcoming updates. Simply move all the archive files into OneDrive folders and use the sharing link within CaveArchive, just as you have been doing until now with Google Drive. Read more on our site</string>
     <string name="onedrive_notice_dont_show_again">Do not show this message again</string>
 
     <!-- Wipe Dialog -->
     <string name="wipe_title">Wipe Managed Data</string>
-    <string name="wipe_confirmation">Are you sure you want to delete data synchronized with CaveArchive?</string>
+    <string name="wipe_confirmation">Are you sure you want to delete data downloaded with CaveArchive?</string>
     <string name="wipe_all_data">Wipe all data</string>
     <string name="wipe_select_archive">Select archive:</string>
     <string name="wipe_warning">Only data managed by CaveArchive (marked in the \'archiveId\' column) will be removed. Your personal surveys will remain safe.</string>
@@ -85,13 +85,13 @@
     <!-- Logs and Messages -->
     <string name="log_folder_set">Folder set successfully</string>
     <string name="log_loaded_archives">Loaded %1$d archives from database.</string>
-    <string name="log_sync_disabled_no_url">Sync disabled: Please configure an Archive URL in settings.</string>
-    <string name="log_sync_disabled_no_db">Sync disabled: distox14.sqlite not found in selected folder!</string>
-    <string name="log_sync_disabled_no_selection">Sync disabled: No valid archive selected.</string>
+    <string name="log_download_disabled_no_url">Download disabled: Please configure an Archive URL in settings.</string>
+    <string name="log_download_disabled_no_db">Download disabled: distox14.sqlite not found in selected folder!</string>
+    <string name="log_download_disabled_no_selection">Download disabled: No valid archive selected.</string>
     <string name="log_error_loading_folder">Error loading folder: %1$s</string>
     <string name="log_error_archive_id">Error: Archive ID not initialized. Please re-select the archive.</string>
-    <string name="log_sync_started">Sync started...</string>
-    <string name="log_sync_stopped">Sync stopped by user</string>
+    <string name="log_download_started">Download started...</string>
+    <string name="log_download_stopped">Download stopped by user</string>
     <string name="log_error_general">ERROR: %1$s</string>
     <string name="log_wipe_id_error">Error: Archive ID not valid. Please restart the app.</string>
     <string name="log_logged_out">Logged out</string>
@@ -101,19 +101,19 @@
     <string name="log_msal_not_initialized">OneDrive authentication client not initialized</string>
 
     <!-- Drive / Sync logic messages (used in code) -->
-    <string name="sync_connecting">Connecting to OneDrive...</string>
-    <string name="sync_using_config">Using config: %1$s</string>
-    <string name="sync_config_not_found">cavesXXXXX.json not found</string>
-    <string name="sync_updating_db">Updating DB...</string>
-    <string name="sync_is_up_to_date">%1$s is up to date.</string>
-    <string name="sync_downloading">Downloading %1$s...</string>
-    <string name="sync_downloading_pct">Downloading %1$s... %2$d%%</string>
-    <string name="sync_db_updated">DB updated: %1$d surveys processed.</string>
-    <string name="sync_completed">Sync completed successfully.</string>
-    <string name="sync_interrupted">Interrupted.</string>
-    <string name="sync_error">Error: %1$s</string>
-    <string name="sync_error_invalid_url">Invalid URL</string>
-    <string name="sync_error_shots_not_found">ERROR: Shots file \'%1$s\' not found in OneDrive caves/ folder!</string>
+    <string name="download_connecting">Connecting to OneDrive...</string>
+    <string name="download_using_config">Using config: %1$s</string>
+    <string name="download_config_not_found">cavesXXXXX.json not found</string>
+    <string name="download_updating_db">Updating DB...</string>
+    <string name="download_is_up_to_date">%1$s is up to date.</string>
+    <string name="download_downloading">Downloading %1$s...</string>
+    <string name="download_downloading_pct">Downloading %1$s... %2$d%%</string>
+    <string name="download_db_updated">DB updated: %1$d surveys processed.</string>
+    <string name="download_completed">Download completed successfully.</string>
+    <string name="download_interrupted">Interrupted.</string>
+    <string name="download_error">Error: %1$s</string>
+    <string name="download_error_invalid_url">Invalid URL</string>
+    <string name="download_error_shots_not_found">ERROR: Shots file \'%1$s\' not found in OneDrive caves/ folder!</string>
 
     <string name="upload_starting">Starting upload: %1$s</string>
     <string name="upload_processing">Processing Survey ID: %1$d (%2$s)</string>
@@ -136,8 +136,8 @@
     <string name="wipe_error">Wipe error: %1$s</string>
 
     <!-- Notification Channel -->
-    <string name="channel_name">CaveArchive Sync</string>
-    <string name="channel_description">Notifications for background synchronization</string>
-    <string name="label_background_sync">Background Synchronization</string>
-    <string name="desc_background_sync">Checks for updates every 30 minutes</string>
+    <string name="channel_name">CaveArchive Download</string>
+    <string name="channel_description">Notifications for background downloads</string>
+    <string name="label_background_download">Background Download</string>
+    <string name="desc_background_download">Checks for updates every 30 minutes</string>
 </resources>

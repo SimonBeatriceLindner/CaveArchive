@@ -50,6 +50,17 @@ android {
     }
 }
 
+tasks.named("preBuild").configure {
+    doFirst {
+        val buildDir = layout.buildDirectory.get().asFile
+        if (buildDir.exists()) {
+            try {
+                buildDir.deleteRecursively()
+            } catch (_: Exception) {}
+        }
+    }
+}
+
 dependencies {
     implementation(platform(libs.androidx.compose.bom))
     implementation(libs.androidx.activity.compose)
