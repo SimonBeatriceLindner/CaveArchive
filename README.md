@@ -1,63 +1,71 @@
 # CaveArchive
 
-**CaveArchive** è l'applicazione Android progettata per speleologi e rilevatori che utilizzano **TopoDroid**. Permette di sincronizzare, condividere e archiviare facilmente i rilievi ipogei e i dati topografici su repository remoti (come **Microsoft OneDrive**, server **FTP** e altri servizi cloud), garantendo la massima continuità operativa anche in ambienti privi di rete.
+**CaveArchive** is an Android application designed for speleologists and cave surveyors using **TopoDroid**. It allows surveyors to synchronize, share, and archive cave surveys and topomap data on remote repositories (such as **Microsoft OneDrive**, **FTP** servers, and other cloud services), ensuring operational continuity even in offline environments.
 
 ---
 
-## 🌟 Caratteristiche Principali
+## 🌟 Key Features
 
-* **Sincronizzazione Semplice ed Efficace**: Sincronizza i rilievi speleologici tra il tuo dispositivo locale e il cloud con un solo tap.
-* **Supporto Multi-Repository**: Gestisci molteplici archivi remoti supportando provider come **Microsoft OneDrive** e server **FTP**.
-* **Condivisione Rapida tramite QR Code**:
-  * **Genera e Condividi**: Crea un QR Code dell'archivio da mostrare o inviare via WhatsApp, Telegram, Email, ecc.
-  * **Scansione Fotocamera**: Inquadra il QR Code di un compagno per autocompilare all'istante le impostazioni di un nuovo archivio senza digitare nulla.
-* **Upload di Rilievi e DEM/DTM**:
-  * Carica nuovi rilievi sul cloud integrando punti fissi (geopunti) e connessioni di giunzione (*Join branch*).
-  * Invia modelli digitali del terreno (DEM/DTM).
-* **Compressione Automatica ZIP per i DEM**: I file del terreno (.asc) vengono automaticamente compressi in formato `.zip` prima dell'invio sul server, riducendo l'uso di dati mobili e lo spazio occupato nel cloud.
-* **Sincronizzazione in Background**: Pianifica il controllo automatico degli aggiornamenti in background.
-* **Cancellazione Sicura dei Dati Gestiti (Wipe)**: Elimina solo i dati e i file sincronizzati da CaveArchive, mantenendo al sicuro i tuoi rilievi personali non associati all'archivio.
-
----
-
-## 📱 Guida all'Uso
-
-### 1. Configurazione Iniziale della Cartella
-All'apertura dell'applicazione, imposta la cartella di lavoro di TopoDroid presente sul tuo dispositivo (solitamente situata all'interno dei documenti di sistema).
-
-### 2. Gestione e Aggiunta degli Archivi
-Apri il menu delle impostazioni per gestire i tuoi archivi:
-* **Aggiunta Manuale**:
-  1. Tocca **"Add Archive"**.
-  2. Scegli il **Tipo di Repository** (*Microsoft OneDrive* o *FTP Server*).
-  3. Inserisci il **Nome dell'Archivio** e l'**URL / Indirizzo del Server**.
-  4. Per *OneDrive*: Effettua l'accesso toccando il pulsante di login.
-  5. Per *FTP*: Inserisci Username e Password del server.
-* **Aggiunta Rapida tramite QR Code**:
-  1. Tocca l'icona dello **Scanner QR** in alto a destra nella finestra di nuovo archivio.
-  2. Inquadra il QR Code dell'archivio generato da un altro rilevatore.
-  3. Tutti i campi (Nome, Tipo e Indirizzo) si compileranno automaticamente!
-
-### 3. Sincronizzazione degli Archivi
-Seleziona l'archivio desiderato dal menu a tendina sulla pagina principale e premi **SYNC**:
-* CaveArchive scaricherà gli aggiornamenti, le battute e i modelli del terreno inviati dai tuoi compagni di spedizione.
-* Se il terreno scaricato è compresso in formato `.zip`, l'app lo estrarrà automaticamente collocandolo nella cartella corretta di TopoDroid.
-
-### 4. Caricamento di Rilievi e Terreni (Upload)
-Dal menu in alto a destra, seleziona **Upload**:
-* **Upload Rilievo**: Seleziona il rilievo locale da inviare e imposta eventuale giunzione o punto fisso.
-* **Upload DEM**: Seleziona un file del terreno (.asc). L'app lo zipperà e lo invierà sul server remoto associandolo all'archivio attivo.
-
-### 5. Condivisione di un Archivio
-1. Apri la finestra di modifica di un archivio esistente.
-2. Tocca l'icona del **QR Code** in basso a sinistra.
-3. Verrà mostrato il QR Code dell'archivio. Puoi farlo inquadrare direttamente ad un altro telefono o toccare il pulsante **Condividi** per inviare l'immagine tramite messaggistica o email.
-
-### 6. Eliminazione Sicura di un Archivio e dei Dati
-* Per eliminare un archivio dalla lista, apri la finestra di modifica e **mantieni premuto il pulsante del cestino per 5 secondi**.
-* L'anello di caricamento circolare indicherà l'avanzamento della pressione fino al completamento della cancellazione sicura.
+* **Simple & Effective Synchronization**: Sync cave survey data between your local device and the cloud with a single tap.
+* **Lightweight Mode (Survey Polygon / Legs Only)**:
+  * Reduce local storage and network bandwidth usage by up to 95%.
+  * Dynamically filters out wall splays (`extend = 2`), photos, audio notes, and 2D drawings (`.tdr`), keeping only main survey skeleton legs, geopoints, and text notes.
+  * Marked with a dedicated **`LIGHT MODE`** badge and encoded in QR codes.
+* **Multi-Repository Support**: Manage multiple remote archives with native providers for **Microsoft OneDrive** (MSAL + Graph API v1.0) and **FTP Servers** (Username/Password with Apache Commons Net).
+* **Instant QR Code Sharing & Camera Scanning**:
+  * **Generate & Share**: Create high-resolution QR Codes containing archive metadata to share via messaging or email apps (WhatsApp, Telegram, Quick Share, etc.).
+  * **Camera Scanner**: Scan a team member's QR Code with auto-filling Name, Host URL, Repository Type, and Lightweight Mode settings instantly.
+* **Upload Surveys and DEM/DTM Terrain Models**:
+  * Upload new surveys to the cloud integrating fixed geopoints or junction connections (*Join branch* mode).
+  * Upload digital elevation models (DEM/DTM).
+* **Automatic ZIP Compression & Real-time Extraction**:
+  * Terrain files (`.asc`) are automatically compressed into `.zip` archives before uploading to save mobile data and cloud storage.
+  * Real-time unzipping percentage progress (0% to 100%) during download before saving into TopoDroid's `DTM/` directory.
+  * Full backward compatibility for both zipped and unzipped terrain files.
+* **Silent Background Synchronization**: Schedule periodic update checks in background using WorkManager without disturbing app launch.
+* **Data Safety & Column Alignment**: Dynamic string-based SQLite column mapping preventing data shifting across different TopoDroid SQLite schema variations.
+* **Safe Managed Data Deletion (Wipe)**: Safely delete only data managed by CaveArchive, keeping your unmanaged personal surveys completely untouched.
 
 ---
 
-## 🔒 Privacy e Sicurezza
-* La generazione dei QR Code condivide esclusivamente il Nome, l'Indirizzo e il Tipo di Repository dell'archivio, escludendo sempre password o token personali.
+## 📱 User Guide
+
+### 1. Initial Folder Setup
+When opening the application for the first time, set your TopoDroid working directory on your device (usually located within system documents or external storage).
+
+### 2. Adding & Managing Archives
+Open the settings menu to manage your remote archives:
+* **Manual Entry**:
+  1. Tap **"Add Archive"**.
+  2. Choose the **Repository Type** (*Microsoft OneDrive* or *FTP Server*).
+  3. Enter the **Archive Name** and **Server URL / Host Path**.
+  4. Toggle **Lightweight Mode** if you wish to download survey skeleton legs only.
+  5. For *OneDrive*: Sign in using your Microsoft account.
+  6. For *FTP*: Enter Username and Password.
+* **Quick Addition via QR Code**:
+  1. Tap the **QR Scanner** icon in the top right of the new archive window.
+  2. Scan the archive QR Code generated by another team member.
+  3. All fields (Name, Type, Host, and Lightweight Mode) will be auto-filled instantly!
+
+### 3. Downloading Archives
+Select the desired archive from the dropdown menu on the main screen and tap **DOWNLOAD**:
+* CaveArchive downloads updates, survey legs, and terrain models uploaded by your team members.
+* If the terrain file is compressed (`.asc.zip`), the app automatically extracts it with live percentage feedback into TopoDroid's `DTM/` folder.
+
+### 4. Uploading Surveys and Terrain Models
+From the top right menu, select **Upload**:
+* **Upload Survey**: Select the local survey to send and configure junction points or fixed stations.
+* **Upload DEM**: Select a terrain model file (`.asc`). The app will compress it into a ZIP file and upload it to the remote server.
+
+### 5. Sharing an Archive
+1. Open the edit dialog for an existing archive.
+2. Tap the **QR Code** icon in the header or action row.
+3. Show the QR Code to a team member or tap **Share** to send the PNG image via messaging or email apps.
+
+### 6. Safe Deletion of Archives and Data
+* To delete an archive from the list, open its edit dialog and **press and hold the red trashcan button for 5 seconds** until the safety ring completes.
+
+---
+
+## 🔒 Privacy & Security
+* QR Code generation exclusively shares the Archive Name, Host URL, Repository Type, and Lightweight Mode preference. Personal passwords or authentication tokens are NEVER embedded in QR codes.

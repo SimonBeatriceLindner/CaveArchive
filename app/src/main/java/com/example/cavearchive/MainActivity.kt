@@ -156,9 +156,10 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.FileOutputStream
 import java.nio.charset.Charset
-import java.time.LocalTime
-import java.time.format.DateTimeFormatter
+import java.text.SimpleDateFormat
 import java.util.Collections
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 import java.io.File as JFile
 
@@ -170,7 +171,8 @@ data class ArchiveConfig(
     val isAutoDownload: Boolean = false,
     val repositoryType: RepositoryType = RepositoryType.ONEDRIVE,
     val ftpUsername: String = "",
-    val ftpPassword: String = ""
+    val ftpPassword: String = "",
+    val isLightMode: Boolean = false
 )
 data class SurveyInfo(val id: Int, val name: String)
 
@@ -200,15 +202,20 @@ class MainActivity : ComponentActivity() {
         }
         
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val name = getString(R.string.channel_name)
-            val descriptionText = getString(R.string.channel_description)
-            val importance = NotificationManager.IMPORTANCE_DEFAULT
-            val channel = NotificationChannel("download_channel", name, importance).apply {
-                description = descriptionText
-            }
             val notificationManager: NotificationManager =
                 getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            notificationManager.createNotificationChannel(channel)
+
+            val downloadName = getString(R.string.channel_name)
+            val downloadDescription = getString(R.string.channel_description)
+            val downloadChannel = NotificationChannel("download_channel", downloadName, NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = downloadDescription
+            }
+            notificationManager.createNotificationChannel(downloadChannel)
+
+            val syncChannel = NotificationChannel("sync_channel", "Sync Notifications", NotificationManager.IMPORTANCE_DEFAULT).apply {
+                description = "Upload and sync status notifications"
+            }
+            notificationManager.createNotificationChannel(syncChannel)
         }
     }
 }
@@ -252,20 +259,21 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     init {
         viewModelScope.launch {
-            // Load persisted logs on startup
+            // Load persisted logs on startup on IO dispatcher
             val persistedLogs = AppLogBus.readAndClearLogs(application)
-            for (line in persistedLogs) {
-                if (line.isNotBlank()) {
-                    // Extract time block if present, otherwise just print the line
+            val parsedLogs = withContext(Dispatchers.IO) {
+                persistedLogs.filter { it.isNotBlank() }.map { line ->
                     val match = Regex("""^\[(\d{2}:\d{2}:\d{2})]\s*(.*)""").matchEntire(line)
                     if (match != null) {
-                        val t = match.groupValues[1]
-                        val msg = match.groupValues[2]
-                        logs.add(LogMessage(msg, Color.LightGray, t))
+                        LogMessage(match.groupValues[2], Color.LightGray, match.groupValues[1])
                     } else {
-                        logs.add(LogMessage(line, Color.LightGray, ""))
+                        LogMessage(line, Color.LightGray, "")
                     }
-                }
+                }.takeLast(500)
+            }
+            logs.addAll(parsedLogs)
+            while (logs.size > 500) {
+                logs.removeAt(0)
             }
             // Listen to real-time logs
             AppLogBus.logs.collect { msg ->
@@ -279,7 +287,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun addLog(text: String, color: Color = Color.White) {
-        val currentTime = LocalTime.now().format(DateTimeFormatter.ofPattern("HH:mm:ss"))
+        val currentTime = SimpleDateFormat("HH:mm:ss", Locale.getDefault()).format(Date())
         if (logs.size >= 500) {
             logs.removeAt(0)
         }
@@ -357,9 +365,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             }
             archives = loaded
             
-            // Gestione scheduling automatica: se almeno uno ha auto-sync, attiva WorkManager ed avvia la prima sync
+            // Gestione scheduling automatica: se almeno uno ha auto-sync, attiva WorkManager
             if (loaded.any { it.isAutoDownload }) {
-                scheduleBackgroundSync(triggerImmediate = true)
+                scheduleBackgroundSync()
             } else {
                 cancelBackgroundSync()
             }
@@ -421,32 +429,54 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun initMsal(context: Context) {
         if (msalApp != null) return
-        PublicClientApplication.createSingleAccountPublicClientApplication(
-            context.applicationContext,
-            R.raw.msal_config,
-            object : IPublicClientApplication.ISingleAccountApplicationCreatedListener {
-                override fun onCreated(application: ISingleAccountPublicClientApplication) {
-                    msalApp = application
-                    application.getCurrentAccountAsync(object : ISingleAccountPublicClientApplication.CurrentAccountCallback {
-                        override fun onAccountLoaded(activeAccount: IAccount?) {
-                            isSignedIn = (activeAccount != null)
-                        }
+        try {
+            PublicClientApplication.createSingleAccountPublicClientApplication(
+                context.applicationContext,
+                R.raw.msal_config,
+                object : IPublicClientApplication.ISingleAccountApplicationCreatedListener {
+                    override fun onCreated(application: ISingleAccountPublicClientApplication) {
+                        msalApp = application
+                        try {
+                            application.getCurrentAccountAsync(object : ISingleAccountPublicClientApplication.CurrentAccountCallback {
+                                override fun onAccountLoaded(activeAccount: IAccount?) {
+                                    viewModelScope.launch(Dispatchers.Main) {
+                                        isSignedIn = (activeAccount != null)
+                                    }
+                                }
 
-                        override fun onAccountChanged(priorAccount: IAccount?, currentAccount: IAccount?) {
-                            isSignedIn = (currentAccount != null)
-                        }
+                                override fun onAccountChanged(priorAccount: IAccount?, currentAccount: IAccount?) {
+                                    viewModelScope.launch(Dispatchers.Main) {
+                                        isSignedIn = (currentAccount != null)
+                                    }
+                                }
 
-                        override fun onError(exception: MsalException) {
-                            isSignedIn = false
+                                override fun onError(exception: MsalException) {
+                                    viewModelScope.launch(Dispatchers.Main) {
+                                        isSignedIn = false
+                                    }
+                                }
+                            })
+                        } catch (e: Exception) {
+                            e.printStackTrace()
+                            viewModelScope.launch(Dispatchers.Main) {
+                                isSignedIn = false
+                            }
                         }
-                    })
+                    }
+
+                    override fun onError(exception: MsalException) {
+                        viewModelScope.launch(Dispatchers.Main) {
+                            addLog("MSAL Init Error: ${exception.message}", Color.Red)
+                        }
+                    }
                 }
-
-                override fun onError(exception: MsalException) {
-                    addLog("MSAL Init Error: ${exception.message}", Color.Red)
-                }
+            )
+        } catch (e: Exception) {
+            e.printStackTrace()
+            viewModelScope.launch(Dispatchers.Main) {
+                addLog("MSAL Init Exception: ${e.localizedMessage}", Color.Red)
             }
-        )
+        }
     }
 
     fun loginOneDrive(activity: android.app.Activity) {
@@ -529,7 +559,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    private fun scheduleBackgroundSync(triggerImmediate: Boolean = false) {
+    private fun scheduleBackgroundSync() {
         val constraints = Constraints.Builder()
             .setRequiredNetworkType(NetworkType.CONNECTED)
             .build()
@@ -541,16 +571,9 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
         WorkManager.getInstance(getApplication())
             .enqueueUniquePeriodicWork(
                 "CaveArchiveSync",
-                ExistingPeriodicWorkPolicy.UPDATE,
+                ExistingPeriodicWorkPolicy.KEEP,
                 request
             )
-
-        if (triggerImmediate) {
-            val immediateRequest = OneTimeWorkRequestBuilder<DownloadWorker>()
-                .setConstraints(constraints)
-                .build()
-            WorkManager.getInstance(getApplication()).enqueue(immediateRequest)
-        }
     }
 
     private fun cancelBackgroundSync() {

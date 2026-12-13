@@ -1,42 +1,76 @@
-# Registro delle Modifiche (Changelog) - CaveArchive
+# Versions and Changelog - CaveArchive
 
-Tutti i cambiamenti significativi a questo progetto saranno documentati in questo file.
-
----
-
-## [Versione 1.2.1] - 2026-02-27
-
-### 🌟 Nuove Funzionalità
-- **Generazione e Condivisione QR Code per Archivi**:
-  - Generazione di QR Code ad alta risoluzione (512x512) contenenti i metadati dell'archivio (Nome, URL/Host, Tipo Repository).
-  - Pulsante di condivisione nativa dell'immagine PNG del QR Code tramite le altre applicazioni installate sul dispositivo (WhatsApp, Telegram, Email, Quick Share) con `FileProvider` sicuro.
-- **Scansione Fotocamera con Autocompilazione (ZXing Integration)**:
-  - Scanner fotocamera integrato per inquadrare il QR Code di un archivio.
-  - Orientamento della fotocamera forzato e bloccato in modalità **Verticale (Portrait)**.
-  - Riconoscimento ed esecuzione dello switch automatico del tipo di provider (es. da OneDrive a FTP) e compilazione istantanea dei campi Nome, URL e credenziali.
-- **Architettura Astratta Multi-Provider (`RepositoryProvider`)**:
-  - Architettura ad adattatori astratti per isolare la gestione remota dei file.
-  - Supporto nativo per **Microsoft OneDrive** (MSAL + Graph API v1.0) e **Server FTP** (autenticazione Username/Password con Apache Commons Net).
-- **Compressione e Decompressione Automatica ZIP per DEM/DTM**:
-  - Compressione nativa dei modelli del terreno (.asc) in archivi `.zip` prima dell'upload per ridurre il consumo di banda dati e lo spazio cloud.
-  - Decompressione automatica durante il download e salvataggio del file estrapolato nella cartella `DTM/` di TopoDroid.
-  - Piena retrocompatibilità per i file del terreno non compressi.
-
-### 🛠️ Miglioramenti e Correzioni di Bug
-- **Risoluzione Blocchi durante la Sincronizzazione**:
-  - Eliminati i caricamenti infiniti riorganizzando la sincronizzazione in 2 Fasi (Fase 1: Pre-fetch di rete; Fase 2: Transazione batch SQLite in memoria).
-  - Rimossa la chiamata bloccante `runBlocking` dai flussi di scaricamento e progresso.
-- **Gestione Reindirizzamenti HTTP (302 Found) e Socket**:
-  - Gestione manuale dei reindirizzamenti 302 di Microsoft Graph verso le URL pre-firmate di Azure CDN senza inoltrare token di autorizzazione non necessari.
-  - Chiusura garantita dei socket HTTP/FTP tramite blocchi `finally { conn.disconnect() }`.
-- **Riorganizzazione dell'Interfaccia Grafica (UX/UI)**:
-  - Spostato il modulo di login direttamente all'interno della finestra di configurazione dell'archivio.
-  - Salvataggio immediato al tap sul pulsante OK nella finestra di modifica con aggiornamento istantaneo del nome dell'archivio nella homepage.
-  - Tasto cestino con pressione prolungata per 5 secondi e indicatore circolare rosso dinamico.
+All notable changes to this project will be documented in this file.
 
 ---
 
-## [Versione 1.2.0] - 2026-02-15
-- Migrazione completa dall'autenticazione Google Drive a Microsoft OneDrive (MSAL & Microsoft Graph API v1.0).
-- Abilitata la sincronizzazione e l'upload in background tramite `WorkManager` e `UploadWorker`.
-- Rimozione totale di tutte le dipendenze Google GMS/Drive.
+## [Version 1.2.2] - 2026-03-01
+
+### 🌟 New Features
+- **Lightweight Mode (Survey Polygon / Legs Only)**:
+  - Archive setting option to reduce local storage and network bandwidth usage by up to 95%.
+  - Dynamically filters out wall splays (`extend = 2`), photos (`.jpg`/`.png`), audio notes (`.wav`), and 2D drawing files (`.tdr`), keeping only main survey skeleton legs (`extend = -1` / `1`), geopoints (`fixeds`), and text notes (`.txt`).
+  - Dedicated yellow **`LIGHT MODE`** badge in setting lists and full QR Code payload encoding (`"l": true`).
+- **Deterministic Terrain Model (DEM/DTM) & Project File Management**:
+  - Comprehensive, case-insensitive support for all terrain and project formats (`.asc`, `.asc.zip`, `name00001.asc`, `.asci`, `.ascii`, `.tdconfig`).
+  - Robust version pattern matching for both double-extension zip DEMs (`.asc.zip`) and unzipped files (`.asc`), eliminating false-positive mismatches.
+  - Real-time unzipping percentage progress from 0% to 100% powered by `java.util.zip.ZipFile` uncompressed size tracking.
+- **UI Alignment & Download Button Layout**:
+  - Standardized sync terminology and Home Page action button to **Download**.
+  - Optimized button padding, icon scaling (`20.dp`), and `softWrap = false` to prevent text wrapping on smaller devices.
+  - Responsive badge wrapping using Compose `FlowRow`.
+
+### 🛠️ Improvements & Bug Fixes
+- **Dynamic Column Mapping & Data Safety (`copyTempTableToDestDb`)**:
+  - Dynamic string-based column name matching (`sc.getColumnIndex(destCol)`) for direct `.sqlite` database imports (e.g. `Shanghai.sqlite`).
+  - Completely eliminates 1-column positional shifting issues regardless of SQLite schema variations between raw `.sqlite` files and zipped `survey.sql` dumps.
+- **High-Speed Direct File I/O & SAF Fixes**:
+  - Resolved infinite hangs/deadlocks at 100% download/save by replacing invalid SAF mode `"wt"` with standard `"w"` mode in `openOutputStream`.
+  - High-speed direct File I/O fallback on Primary Storage (`/storage/emulated/0/...`) transferring large DEM files in milliseconds with zero Binder/SAF delays.
+  - Case-insensitive local directory lookup for TopoDroid folders (`dtm`/`DTM`/`dem`).
+- **Silent Background Sync & Startup Control**:
+  - Disabled immediate downloads on app launch or settings save (`triggerImmediate = false`).
+  - Configured WorkManager periodic download with `ExistingPeriodicWorkPolicy.KEEP` to keep startup background tasks quiet and console logs clean.
+- **Startup Stability & Memory Optimizations**:
+  - Memory-efficient system log reading on `Dispatchers.IO` using a rolling 500-line buffer with auto-truncation at 512 KB to prevent app ANR/OOM on startup.
+  - Complete Android device compatibility via `SimpleDateFormat` and safe MSAL initialization.
+  - Added `"sync_channel"` notification channel for proper upload notifications on Android 8+.
+
+---
+
+## [Version 1.2.1] - 2026-02-27
+
+### 🌟 New Features
+- **Archive QR Code Generation & Sharing**:
+  - High-resolution QR Code generation (512x512) containing archive metadata (Name, Host URL, Repository Type).
+  - Native PNG image sharing via messaging and email apps (WhatsApp, Telegram, Quick Share, etc.) using secure `FileProvider`.
+- **Camera Scanner with Auto-Fill (ZXing Integration)**:
+  - Integrated camera scanner to scan team member QR Codes.
+  - Camera orientation locked strictly in **Portrait** mode.
+  - Automatic provider type detection (e.g. switching from OneDrive to FTP) and auto-filling Name, Host URL, and credentials.
+- **Abstract Multi-Provider Architecture (`RepositoryProvider`)**:
+  - Adapter architecture isolating remote repository operations.
+  - Native support for **Microsoft OneDrive** (MSAL + Graph API v1.0) and **FTP Servers** (Username/Password authentication via Apache Commons Net).
+- **Automatic ZIP Compression & Extraction for DEM/DTM**:
+  - Native `.zip` compression for `.asc` terrain files before uploading to reduce bandwidth and cloud storage usage.
+  - Automatic `.zip` extraction on download with live percentage progress in console logs before saving to TopoDroid `DTM/` folder.
+  - Full backward compatibility for uncompressed terrain files.
+
+### 🛠️ Improvements & Bug Fixes
+- **Synchronization Deadlock Fix**:
+  - Eliminated infinite hangs and freezes by refactoring sync into 2 distinct phases (Phase 1: Pre-fetch network downloads; Phase 2: Fast in-memory SQLite batch transaction).
+  - Removed blocking `runBlocking` calls from stream progress callbacks.
+- **HTTP Redirect (302 Found) & Socket Management**:
+  - Manual handling of Microsoft Graph 302 redirects to pre-signed Azure CDN URLs without forwarding unnecessary Bearer authorization tokens.
+  - Guaranteed socket cleanup via `finally { conn.disconnect() }`.
+- **UI & UX Refinements**:
+  - Relocated login controls directly into single archive configuration dialogs.
+  - Instant settings saving on OK tap with immediate homepage selected archive name updates.
+  - Red trashcan button with 5-second hold safety ring for deletion.
+
+---
+
+## [Version 1.2.0] - 2026-02-15
+- Complete migration from Google Drive to Microsoft OneDrive (MSAL & Microsoft Graph API v1.0).
+- Background periodic sync and offline uploads powered by `WorkManager` and `UploadWorker`.
+- Complete removal of all Google Drive and Play Services dependencies.

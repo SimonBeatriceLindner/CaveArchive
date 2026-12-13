@@ -3,7 +3,7 @@
 
     <!-- Main Screen -->
     <string name="app_title">CaveArchive</string>
-    <string name="main_subtitle">Download and synchronize TopoDroid surveys to remote repositories</string>
+    <string name="main_subtitle">Synchronize TopoDroid surveys to remote repositories</string>
     <string name="btn_download">Download</string>
     <string name="btn_stop_download">Stop Download</string>
     <string name="btn_onedrive_login">OneDrive Login needed, go to the archive settings and sign in using your OneDrive account</string>
@@ -34,7 +34,7 @@
 
     <!-- OneDrive Migration Notice Dialog -->
     <string name="onedrive_notice_title">Important Notice: OneDrive Migration</string>
-    <string name="onedrive_notice_message">We are moving remote file management from Google Drive to Microsoft OneDrive. Please be aware that repositories and downloading will be transitioned to OneDrive in upcoming updates. Simply move all the archive files into OneDrive folders and use the sharing link within CaveArchive, just as you have been doing until now with Google Drive. Read more on our site</string>
+    <string name="onedrive_notice_message">We are moving remote file management from Google Drive to Microsoft OneDrive. Please be aware that repositories and synchronization will be transitioned to OneDrive in upcoming updates. Simply move all the archive files into OneDrive folders and use the sharing link within CaveArchive, just as you have been doing until now with Google Drive. Read more on our site</string>
     <string name="onedrive_notice_dont_show_again">Do not show this message again</string>
 
     <!-- Wipe Dialog -->

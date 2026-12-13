@@ -1,16 +1,68 @@
-*.iml
-.gradle
-/local.properties
+# ==========================================
+# File e cartelle di servizio dei Modelli AI
+# ==========================================
+.artifacts/
+*.artifact.md
+.claude/
+.claude.json
+.cursor/
+.cursorrules
+.cursorignore
+.gemini/
+.copilot/
+.aichat/
+.chat/
+.ai/
+/prompts/
+
+# ==========================================
+# Configurazione e Cache IDE (Android Studio / JetBrains)
+# ==========================================
 .idea/
 .kotlin/
-.DS_Store
-/build
+.gradle/
+*.iml
+*.ipr
+*.iws
+out/
+
+# ==========================================
+# Credenziali e Configurazione Locale
+# ==========================================
+/local.properties
+local.properties
+*.keystore
+*.jks
+*.p12
+*.pem
+*.key
+
+# ==========================================
+# Output di Build e Compilazione
+# ==========================================
+/build/
+**/build/
 app/release/
-*.aab
 *.apk
-/site
+*.aab
+*.ap_
+*.dex
+*.class
 /captures
 .externalNativeBuild
 .cxx
-local.properties
-/prompts
+
+# ==========================================
+# Documentazione generata locale
+# ==========================================
+/site
+
+# ==========================================
+# File del Sistema Operativo & Log
+# ==========================================
+.DS_Store
+Thumbs.db
+ehthumbs.db
+Desktop.ini
+*.log
+journal.md

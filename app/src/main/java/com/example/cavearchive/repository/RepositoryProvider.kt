@@ -178,8 +178,9 @@ class FtpRepositoryProvider(
 
         val (host, port, _) = parseFtpUrl(hostUrl)
         val ftp = FTPClient()
-        ftp.connectTimeout = 15000
-        ftp.defaultTimeout = 15000
+        ftp.connectTimeout = 30000
+        ftp.defaultTimeout = 30000
+        ftp.soTimeout = 30000
         try {
             ftp.connect(host, port)
             val reply = ftp.replyCode

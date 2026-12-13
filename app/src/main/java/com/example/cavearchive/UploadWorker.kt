@@ -135,7 +135,7 @@ class UploadWorker(context: Context, params: WorkerParameters) : CoroutineWorker
                         .build()
                 )
                 .build()
-            androidx.work.WorkManager.getInstance(applicationContext).enqueue(syncRequest)
+            androidx.work.WorkManager.getInstance(applicationContext).enqueue(downloadRequest)
 
             showSuccessNotification(newName)
             return@withContext Result.success()

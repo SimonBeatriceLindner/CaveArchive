@@ -36,8 +36,10 @@
 # --- MSAL & Azure Identity ---
 -dontwarn com.google.crypto.tink.subtle.**
 -dontwarn com.microsoft.device.display.**
--dontwarn com.microsoft.identity.client.**
+-dontwarn com.microsoft.identity.**
+-keep class com.microsoft.identity.** { *; }
 -keep class com.microsoft.identity.client.** { *; }
+-keep class com.microsoft.identity.common.** { *; }
 
 # --- Microsoft Graph & Kiota & Reactor ---
 -dontwarn io.micrometer.context.**
@@ -48,3 +50,9 @@
 -dontwarn com.microsoft.kiota.**
 -keep class com.microsoft.graph.** { *; }
 -keep class com.microsoft.kiota.** { *; }
+
+# --- ZXing & Barcode Scanner ---
+-dontwarn com.google.zxing.**
+-keep class com.google.zxing.** { *; }
+-dontwarn com.journeyapps.barcodescanner.**
+-keep class com.journeyapps.barcodescanner.** { *; }

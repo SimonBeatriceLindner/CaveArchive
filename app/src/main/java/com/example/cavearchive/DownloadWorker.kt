@@ -62,7 +62,7 @@ class DownloadWorker(context: Context, params: WorkerParameters) : CoroutineWork
                         archive,
                         folderUri,
                         { msg, color -> AppLogBus.emitLog(msg, color, applicationContext) },
-                        { msg, color -> AppLogBus.emitLog(msg, color, applicationContext) }
+                        { _, _ -> }
                     )
 
                     if (success) {
