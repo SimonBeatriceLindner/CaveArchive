@@ -4,7 +4,7 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Version 1.2.2] - 2026-03-01
+## [Version 1.2.2] - 2026-12-13
 
 ### 🌟 New Features
 - **Lightweight Mode (Survey Polygon / Legs Only)**:
