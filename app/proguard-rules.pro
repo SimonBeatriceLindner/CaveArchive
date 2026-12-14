@@ -56,3 +56,14 @@
 -keep class com.google.zxing.** { *; }
 -dontwarn com.journeyapps.barcodescanner.**
 -keep class com.journeyapps.barcodescanner.** { *; }
+
+# --- Room & WorkManager Keep Rules (R8 Full Mode Fix) ---
+-keep class * extends androidx.room.RoomDatabase {
+    <init>(...);
+}
+-keep class androidx.work.impl.WorkDatabase_Impl {
+    <init>(...);
+}
+-keep class androidx.work.impl.** { *; }
+-dontwarn androidx.work.impl.**
+

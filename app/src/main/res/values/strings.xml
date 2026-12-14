@@ -53,6 +53,7 @@
     <string name="btn_change">Change</string>
     <string name="label_drive_archives">Archives:</string>
     <string name="btn_add_archive">Add Archive</string>
+    <string name="notice_select_folder_first">Please select a valid TopoDroid working folder containing \'distox14.sqlite\' on the main screen to enable archive management.</string>
     <string name="desc_open_drive">Open in OneDrive</string>
     <string name="toast_cannot_open_url">Cannot open URL</string>
     <string name="dialog_new_archive">New</string>

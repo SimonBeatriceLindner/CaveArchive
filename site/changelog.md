@@ -4,33 +4,49 @@ All notable changes to this project will be documented in this file.
 
 ---
 
-## [Version 1.2.2] - 2026-12-13
+## [Version 1.2.3] - 2026-12-13
 
 ### 🌟 New Features
 - **Lightweight Mode (Survey Polygon / Legs Only)**:
   - Archive setting option to reduce local storage and network bandwidth usage by up to 95%.
   - Dynamically filters out wall splays (`extend = 2`), photos (`.jpg`/`.png`), audio notes (`.wav`), and 2D drawing files (`.tdr`), keeping only main survey skeleton legs (`extend = -1` / `1`), geopoints (`fixeds`), and text notes (`.txt`).
   - Dedicated yellow **`LIGHT MODE`** badge in setting lists and full QR Code payload encoding (`"l": true`).
-- **Deterministic Terrain Model (DEM/DTM) & Project File Management**:
-  - Comprehensive, case-insensitive support for all terrain and project formats (`.asc`, `.asc.zip`, `name00001.asc`, `.asci`, `.ascii`, `.tdconfig`).
-  - Robust version pattern matching for both double-extension zip DEMs (`.asc.zip`) and unzipped files (`.asc`), eliminating false-positive mismatches.
+- **Real-Time Extraction Progress**:
   - Real-time unzipping percentage progress from 0% to 100% powered by `java.util.zip.ZipFile` uncompressed size tracking.
-- **UI Alignment & Download Button Layout**:
-  - Standardized sync terminology and Home Page action button to **Download**.
-  - Optimized button padding, icon scaling (`20.dp`), and `softWrap = false` to prevent text wrapping on smaller devices.
-  - Responsive badge wrapping using Compose `FlowRow`.
+- **UI & Folder Validation Notice**:
+  - Added yellow warning banner in archive settings when the TopoDroid working folder (`distox14.sqlite`) is not yet selected.
+  - Standardized sync terminology to **Download**, with `softWrap = false` and Compose `FlowRow` badge wrapping.
 
 ### 🛠️ Improvements & Bug Fixes
+- **R8 Full Mode & Room Reflection Crash Fix**:
+  - Added explicit `-keep` rules in `proguard-rules.pro` to preserve `<init>(...)` constructors for `androidx.work.impl.WorkDatabase_Impl` and all `RoomDatabase` subclasses, preventing reflection crashes in release builds.
 - **Dynamic Column Mapping & Data Safety (`copyTempTableToDestDb`)**:
   - Dynamic string-based column name matching (`sc.getColumnIndex(destCol)`) for direct `.sqlite` database imports (e.g. `Shanghai.sqlite`).
   - Completely eliminates 1-column positional shifting issues regardless of SQLite schema variations between raw `.sqlite` files and zipped `survey.sql` dumps.
 - **High-Speed Direct File I/O & SAF Fixes**:
   - Resolved infinite hangs/deadlocks at 100% download/save by replacing invalid SAF mode `"wt"` with standard `"w"` mode in `openOutputStream`.
   - High-speed direct File I/O fallback on Primary Storage (`/storage/emulated/0/...`) transferring large DEM files in milliseconds with zero Binder/SAF delays.
-  - Case-insensitive local directory lookup for TopoDroid folders (`dtm`/`DTM`/`dem`).
 - **Silent Background Sync & Startup Control**:
   - Disabled immediate downloads on app launch or settings save (`triggerImmediate = false`).
   - Configured WorkManager periodic download with `ExistingPeriodicWorkPolicy.KEEP` to keep startup background tasks quiet and console logs clean.
+
+---
+
+## [Version 1.2.2] - 2026-03-01
+
+### 🌟 New Features
+- **Deterministic Terrain Model (DEM/DTM) & Project File Management**:
+  - Comprehensive, case-insensitive support for all terrain and project file formats (`.asc`, `.asc.zip`, `name00001.asc`, `.asci`, `.ascii`, `.tdconfig`).
+  - Intelligent remote version matching to automatically download the latest version available.
+  - Streaming zip extraction with real-time percentage progress and extracted MB indicator.
+
+### 🛠️ Improvements & Bug Fixes
+- **Elimination of Sync Deadlocks during Download & Extraction**:
+  - DEM and project file downloading and extraction moved entirely outside of local SQLite database transactions, preventing database locks and network timeouts.
+  - Added explicit connection and socket read timeouts (30s) for FTP and HTTP repositories.
+- **Safe File Storage & Storage Access Framework (SAF) Writes**:
+  - Advanced file saving fallback mechanism with clean stream reopening and truncating output streams (`"wt"`) to prevent database file corruption.
+  - File cleanup protection: active local terrain files are never accidentally deleted when updating versions.
 - **Startup Stability & Memory Optimizations**:
   - Memory-efficient system log reading on `Dispatchers.IO` using a rolling 500-line buffer with auto-truncation at 512 KB to prevent app ANR/OOM on startup.
   - Complete Android device compatibility via `SimpleDateFormat` and safe MSAL initialization.

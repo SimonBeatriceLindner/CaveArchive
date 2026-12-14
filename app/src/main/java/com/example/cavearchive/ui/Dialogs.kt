@@ -174,6 +174,35 @@ fun ManageArchivesDialog(
                     }
                 }
 
+                if (!isDbFound) {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(vertical = 4.dp),
+                        shape = RoundedCornerShape(6.dp),
+                        color = Color(0xFFFFF3CD),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFFFFEEBA))
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Icon(
+                                imageVector = Icons.Default.Warning,
+                                contentDescription = null,
+                                tint = Color(0xFF856404),
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = stringResource(R.string.notice_select_folder_first),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = Color(0xFF856404)
+                            )
+                        }
+                    }
+                }
+
                 val archivesLazyListState = rememberLazyListState()
                 LazyColumn(
                     state = archivesLazyListState,
