@@ -11,7 +11,7 @@
   * Reduce local storage and network bandwidth usage by up to 95%.
   * Dynamically filters out wall splays (`extend = 2`), photos, audio notes, and 2D drawings (`.tdr`), keeping only main survey skeleton legs, geopoints, and text notes.
   * Marked with a dedicated **`LIGHT MODE`** badge and encoded in QR codes.
-* **Multi-Repository Support**: Manage multiple remote archives with native providers for **Microsoft OneDrive** (MSAL + Graph API v1.0) and **FTP Servers** (Username/Password with Apache Commons Net).
+* **Multi-Repository Support**: Manage multiple remote archives with native providers for **Microsoft OneDrive** (MSAL + Graph API v1.0, with full support for shared & public folders) and **FTP Servers** (Username/Password with Apache Commons Net).
 * **Instant QR Code Sharing & Camera Scanning**:
   * **Generate & Share**: Create high-resolution QR Codes containing archive metadata to share via messaging or email apps (WhatsApp, Telegram, Quick Share, etc.).
   * **Camera Scanner**: Scan a team member's QR Code with auto-filling Name, Host URL, Repository Type, and Lightweight Mode settings instantly.

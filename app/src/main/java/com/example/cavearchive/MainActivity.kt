@@ -507,7 +507,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     private fun startSignIn(app: ISingleAccountPublicClientApplication, activity: android.app.Activity) {
-        val scopes = arrayOf("Files.ReadWrite", "User.Read")
+        val scopes = arrayOf("Files.ReadWrite.All", "User.Read")
         app.signIn(activity, null, scopes, object : AuthenticationCallback {
             override fun onSuccess(authenticationResult: IAuthenticationResult) {
                 isSignedIn = true

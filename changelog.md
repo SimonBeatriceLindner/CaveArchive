@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 ---
 
+## [Version 1.2.4] - 2026-12-14
+
+### 🌟 New Features & Enhancements
+- **Shared & Public OneDrive Folder Support**:
+  - Full support for syncing and uploading to shared or public OneDrive folders not owned by the active user.
+  - Upgraded MSAL scope to `Files.ReadWrite.All` and migrated Microsoft Graph API calls to Microsoft Graph SDK v6 `GraphServiceClient` (`drives().byDriveId(...)` and `shares().bySharedDriveItemId(...)` with `Prefer: redeemSharingLink`).
+- **Release Build & APK Size Optimization**:
+  - Optimized R8 ProGuard keep rules by removing broad class keeps for Microsoft Graph, Kiota, and Guava.
+  - Added locale resource filters (`resourceConfigurations += listOf("it", "en")`), shrinking the Release APK size down to ~4.05 MB.
+
+### 🛠️ Bug Fixes
+- **OneDrive Personal Folder Resolution Fix**:
+  - Fixed 404 "Item Not Found" error when querying subfolders (e.g., `caves`) on OneDrive Personal accounts by correctly handling composite `driveId!itemNumber` item identifiers.
+
 ## [Version 1.2.3] - 2026-12-13
 
 ### 🌟 New Features

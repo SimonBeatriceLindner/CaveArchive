@@ -8,21 +8,14 @@
 # Keep Line Numbers for easier debugging of crashes in production
 -keepattributes SourceFile,LineNumberTable
 
-
-
 # --- Gson / JSON ---
 # Keep classes used for JSON serialization/deserialization
 -keepattributes Signature
 -keepattributes *Annotation*
 -keep class com.google.gson.** { *; }
-# If you have data classes for JSON (none currently in this project,
-# as we use JSONObject directly, but good to have)
-#-keep class com.cavearchive.app.models.** { *; }
 
 # --- Guava ---
 -dontwarn com.google.common.**
--keep class com.google.common.** { *; }
-
 
 -dontwarn javax.annotation.**
 -dontwarn javax.inject.**
@@ -48,14 +41,32 @@
 -dontwarn reactor.util.context.**
 -dontwarn com.microsoft.graph.**
 -dontwarn com.microsoft.kiota.**
--keep class com.microsoft.graph.** { *; }
--keep class com.microsoft.kiota.** { *; }
+
+# --- Apache Commons Net ---
+-dontwarn org.apache.commons.net.**
+-keep class org.apache.commons.net.** { *; }
 
 # --- ZXing & Barcode Scanner ---
 -dontwarn com.google.zxing.**
 -keep class com.google.zxing.** { *; }
 -dontwarn com.journeyapps.barcodescanner.**
 -keep class com.journeyapps.barcodescanner.** { *; }
+
+# --- ViewModels ---
+-keep class com.cavearchive.app.MainViewModel { *; }
+-keep class * extends androidx.lifecycle.AndroidViewModel {
+    <init>(...);
+}
+-keep class * extends androidx.lifecycle.ViewModel {
+    <init>(...);
+}
+
+# --- WorkManager Workers ---
+-keep class * extends androidx.work.ListenableWorker {
+    <init>(...);
+}
+-keep class com.cavearchive.app.DownloadWorker { *; }
+-keep class com.cavearchive.app.UploadWorker { *; }
 
 # --- Room & WorkManager Keep Rules (R8 Full Mode Fix) ---
 -keep class * extends androidx.room.RoomDatabase {
@@ -66,4 +77,3 @@
 }
 -keep class androidx.work.impl.** { *; }
 -dontwarn androidx.work.impl.**
-

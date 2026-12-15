@@ -3,17 +3,21 @@ package com.cavearchive.app
 import android.content.Context
 import com.cavearchive.app.R
 import com.cavearchive.app.ui.encodeFileName
+import com.microsoft.graph.models.DriveItem
+import com.microsoft.graph.models.Folder
+import com.microsoft.graph.serviceclient.GraphServiceClient
 import com.microsoft.identity.client.IAccount
 import com.microsoft.identity.client.IAuthenticationResult
 import com.microsoft.identity.client.IPublicClientApplication
 import com.microsoft.identity.client.ISingleAccountPublicClientApplication
 import com.microsoft.identity.client.PublicClientApplication
 import com.microsoft.identity.client.exception.MsalException
+import com.microsoft.kiota.authentication.AccessTokenProvider
+import com.microsoft.kiota.authentication.AllowedHostsValidator
+import com.microsoft.kiota.authentication.BaseBearerTokenAuthenticationProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.yield
-import org.json.JSONArray
-import org.json.JSONObject
 import java.io.InputStream
 import java.io.OutputStream
 import kotlin.coroutines.resume
@@ -26,6 +30,28 @@ data class OneDriveItem(
     val downloadUrl: String?,
     val isFolder: Boolean
 )
+
+data class DriveAndItemId(
+    val driveId: String,
+    val itemId: String
+)
+
+fun createGraphClient(token: String): GraphServiceClient {
+    val tokenProvider = object : AccessTokenProvider {
+        override fun getAuthorizationToken(
+            uri: java.net.URI,
+            additionalAuthenticationContext: Map<String, Any>?
+        ): String {
+            return token
+        }
+
+        override fun getAllowedHostsValidator(): AllowedHostsValidator {
+            return AllowedHostsValidator()
+        }
+    }
+    val authProvider = BaseBearerTokenAuthenticationProvider(tokenProvider)
+    return GraphServiceClient(authProvider)
+}
 
 suspend fun getOneDriveToken(
     context: Context,
@@ -62,7 +88,7 @@ suspend fun getOneDriveToken(
                         if (continuation.isActive) continuation.resume(null)
                         return
                     }
-                    val scopes = arrayOf("Files.ReadWrite", "User.Read")
+                    val scopes = arrayOf("Files.ReadWrite.All", "User.Read")
                     currentApp.acquireTokenSilentAsync(
                         scopes,
                         activeAccount.authority,
@@ -90,247 +116,255 @@ suspend fun getOneDriveToken(
     }
 }
 
-fun listOneDriveFolderChildren(token: String, folderIdOrUrl: String): List<OneDriveItem> {
-    val items = mutableListOf<OneDriveItem>()
-    val endpoint = when {
-        folderIdOrUrl.startsWith("http://") || folderIdOrUrl.startsWith("https://") -> {
-            val encodedUrl = "u!" + android.util.Base64.encodeToString(
-                folderIdOrUrl.toByteArray(Charsets.UTF_8),
-                android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
-            )
-            "https://graph.microsoft.com/v1.0/shares/$encodedUrl/driveItem/children"
-        }
-        folderIdOrUrl.contains("/") -> {
-            val cleanPath = folderIdOrUrl.trim('/').split("/").joinToString("/") { encodeFileName(it) }
-            "https://graph.microsoft.com/v1.0/me/drive/root:/$cleanPath:/children"
-        }
-        else -> {
-            "https://graph.microsoft.com/v1.0/me/drive/items/$folderIdOrUrl/children"
+suspend fun getGraphClient(
+    context: Context,
+    existingMsalApp: ISingleAccountPublicClientApplication? = null
+): GraphServiceClient? {
+    val token = getOneDriveToken(context, existingMsalApp) ?: return null
+    return createGraphClient(token)
+}
+
+fun parseDriveAndItemId(graphClient: GraphServiceClient, resolvedId: String): DriveAndItemId {
+    val clean = resolvedId.trim()
+    if (clean.contains("|")) {
+        val parts = clean.split("|", limit = 2)
+        val driveId = parts[0]
+        val itemId = parts[1]
+        return DriveAndItemId(driveId, itemId)
+    }
+    if (clean.contains("!")) {
+        val driveId = clean.substringBefore("!")
+        val itemId = clean
+        return DriveAndItemId(driveId, itemId)
+    }
+    val defaultDriveId = graphClient.me().drive().get()?.id ?: throw Exception("Cannot retrieve default user drive ID")
+    return DriveAndItemId(defaultDriveId, clean)
+}
+
+fun resolveOneDriveFolderId(graphClient: GraphServiceClient, folderIdOrUrl: String): String {
+    val clean = folderIdOrUrl.trim()
+    if (clean.isBlank()) return ""
+
+    if (clean.contains("|")) return clean
+
+    if (clean.startsWith("http://") || clean.startsWith("https://")) {
+        val shareId = "u!" + android.util.Base64.encodeToString(
+            clean.toByteArray(Charsets.UTF_8),
+            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
+        )
+        val driveItem = graphClient.shares().bySharedDriveItemId(shareId).driveItem().get { requestConfig ->
+            requestConfig.headers.add("Prefer", "redeemSharingLink")
+        } ?: throw Exception("Cannot resolve OneDrive folder sharing link")
+
+        val remote = driveItem.remoteItem
+        val targetDriveId = remote?.parentReference?.driveId ?: driveItem.parentReference?.driveId
+        val targetItemId = remote?.id ?: driveItem.id
+
+        return if (targetDriveId != null && targetItemId != null) {
+            "$targetDriveId|$targetItemId"
+        } else if (targetItemId != null) {
+            targetItemId
+        } else {
+            throw Exception("Failed to resolve driveId and itemId from sharing link")
         }
     }
 
-    var nextLink: String? = endpoint
-    while (nextLink != null) {
-        val url = java.net.URL(nextLink)
-        val conn = url.openConnection() as java.net.HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 30000
-        conn.readTimeout = 120000
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.setRequestProperty("Accept", "application/json")
+    if (clean.contains("!")) {
+        val driveId = clean.substringBefore("!")
+        return "$driveId|$clean"
+    }
 
-        if (conn.responseCode == 200) {
-            val responseText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            val json = JSONObject(responseText)
-            val array = json.optJSONArray("value") ?: JSONArray()
-            for (i in 0 until array.length()) {
-                val obj = array.getJSONObject(i)
-                val id = obj.getString("id")
-                val name = obj.getString("name")
-                val size = obj.optLong("size", 0L)
-                val modified = obj.optString("lastModifiedDateTime", "")
-                val downloadUrl = obj.optString("@microsoft.graph.downloadUrl", null)
-                val isFolder = obj.has("folder")
-                items.add(OneDriveItem(id, name, size, modified, downloadUrl, isFolder))
-            }
-            val link = json.optString("@odata.nextLink", "")
-            nextLink = if (link.isNotEmpty()) link else null
-        } else {
-            nextLink = null
-        }
+    if (clean.contains("/")) {
+        val cleanPath = clean.trim('/').split("/").joinToString("/") { encodeFileName(it) }
+        val userDriveId = graphClient.me().drive().get()?.id ?: throw Exception("Cannot get user drive ID")
+        val driveItem = graphClient.drives().byDriveId(userDriveId).items().byDriveItemId("root:/$cleanPath:").get()
+        val targetDriveId = driveItem?.parentReference?.driveId ?: userDriveId
+        val targetItemId = driveItem?.id ?: throw Exception("Cannot resolve OneDrive folder path: $folderIdOrUrl")
+        return "$targetDriveId|$targetItemId"
+    }
+
+    return clean
+}
+
+fun resolveOneDriveFolderId(token: String, folderIdOrUrl: String): String {
+    return resolveOneDriveFolderId(createGraphClient(token), folderIdOrUrl)
+}
+
+fun listOneDriveFolderChildren(graphClient: GraphServiceClient, folderIdOrUrl: String): List<OneDriveItem> {
+    val items = mutableListOf<OneDriveItem>()
+    val resolvedId = if (folderIdOrUrl.startsWith("http://") || folderIdOrUrl.startsWith("https://") || folderIdOrUrl.contains("/")) {
+        resolveOneDriveFolderId(graphClient, folderIdOrUrl)
+    } else {
+        folderIdOrUrl
+    }
+
+    val (driveId, itemId) = parseDriveAndItemId(graphClient, resolvedId)
+
+    val response = graphClient.drives()
+        .byDriveId(driveId)
+        .items()
+        .byDriveItemId(itemId)
+        .children()
+        .get()
+
+    val driveItems = response?.value ?: emptyList()
+    for (obj in driveItems) {
+        val id = obj.id ?: continue
+        val fullId = if (id.contains("|")) id else "$driveId|$id"
+        val name = obj.name ?: ""
+        val size = obj.size ?: 0L
+        val modified = obj.lastModifiedDateTime?.toString() ?: ""
+        val downloadUrl = obj.additionalData?.get("@microsoft.graph.downloadUrl")?.toString()
+        val isFolder = (obj.folder != null)
+        items.add(OneDriveItem(fullId, name, size, modified, downloadUrl, isFolder))
     }
     return items
 }
 
-fun resolveOneDriveFolderId(token: String, folderIdOrUrl: String): String {
-    val clean = folderIdOrUrl.trim()
-    if (clean.isBlank()) return ""
-
-    if (!clean.startsWith("http://") && !clean.startsWith("https://") && !clean.contains("/")) {
-        return clean
-    }
-
-    if (clean.startsWith("http://") || clean.startsWith("https://")) {
-        val encodedUrl = "u!" + android.util.Base64.encodeToString(
-            clean.toByteArray(Charsets.UTF_8),
-            android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
-        )
-        val endpoint = "https://graph.microsoft.com/v1.0/shares/$encodedUrl/driveItem"
-        val url = java.net.URL(endpoint)
-        val conn = url.openConnection() as java.net.HttpURLConnection
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 30000
-        conn.readTimeout = 120000
-        conn.setRequestProperty("Authorization", "Bearer $token")
-        conn.setRequestProperty("Accept", "application/json")
-
-        if (conn.responseCode == 200) {
-            val responseText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-            return JSONObject(responseText).getString("id")
-        } else {
-            val errText = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-            throw Exception("Cannot resolve OneDrive folder link: HTTP ${conn.responseCode} ${errText ?: ""}")
-        }
-    }
-
-    val cleanPath = clean.trim('/').split("/").joinToString("/") { encodeFileName(it) }
-    val endpoint = "https://graph.microsoft.com/v1.0/me/drive/root:/$cleanPath"
-    val url = java.net.URL(endpoint)
-    val conn = url.openConnection() as java.net.HttpURLConnection
-    conn.requestMethod = "GET"
-    conn.connectTimeout = 15000
-    conn.readTimeout = 30000
-    conn.setRequestProperty("Authorization", "Bearer $token")
-    conn.setRequestProperty("Accept", "application/json")
-
-    if (conn.responseCode == 200) {
-        val responseText = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        return JSONObject(responseText).getString("id")
-    } else {
-        val errText = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-        throw Exception("Cannot resolve OneDrive folder path: HTTP ${conn.responseCode} ${errText ?: ""}")
-    }
+fun listOneDriveFolderChildren(token: String, folderIdOrUrl: String): List<OneDriveItem> {
+    return listOneDriveFolderChildren(createGraphClient(token), folderIdOrUrl)
 }
 
-fun getOrCreateOneDriveFolder(token: String, parentIdOrUrl: String, folderName: String): String {
-    val existingItems = listOneDriveFolderChildren(token, parentIdOrUrl)
+fun getOrCreateOneDriveFolder(graphClient: GraphServiceClient, parentIdOrUrl: String, folderName: String): String {
+    val existingItems = listOneDriveFolderChildren(graphClient, parentIdOrUrl)
     val existingFolder = existingItems.find { it.name.equals(folderName, ignoreCase = true) && it.isFolder }
     if (existingFolder != null) return existingFolder.id
 
-    val parentEndpoint = when {
-        parentIdOrUrl.startsWith("http://") || parentIdOrUrl.startsWith("https://") -> {
-            val encodedUrl = "u!" + android.util.Base64.encodeToString(
-                parentIdOrUrl.toByteArray(Charsets.UTF_8),
-                android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP
-            )
-            "https://graph.microsoft.com/v1.0/shares/$encodedUrl/driveItem/children"
-        }
-        parentIdOrUrl.contains("/") -> {
-            val cleanPath = parentIdOrUrl.trim('/').split("/").joinToString("/") { encodeFileName(it) }
-            "https://graph.microsoft.com/v1.0/me/drive/root:/$cleanPath:/children"
-        }
-        else -> {
-            "https://graph.microsoft.com/v1.0/me/drive/items/$parentIdOrUrl/children"
-        }
-    }
-
-    val url = java.net.URL(parentEndpoint)
-    val conn = url.openConnection() as java.net.HttpURLConnection
-    conn.requestMethod = "POST"
-    conn.connectTimeout = 15000
-    conn.readTimeout = 30000
-    conn.setRequestProperty("Authorization", "Bearer $token")
-    conn.setRequestProperty("Content-Type", "application/json")
-    conn.doOutput = true
-
-    val body = JSONObject().apply {
-        put("name", folderName)
-        put("folder", JSONObject())
-        put("@microsoft.graph.conflictBehavior", "replace")
-    }
-
-    val bodyBytes = body.toString().toByteArray(Charsets.UTF_8)
-    conn.setFixedLengthStreamingMode(bodyBytes.size)
-    conn.outputStream.use { it.write(bodyBytes) }
-
-    if (conn.responseCode == 200 || conn.responseCode == 201) {
-        val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        return JSONObject(res).getString("id")
+    val resolvedId = if (parentIdOrUrl.startsWith("http://") || parentIdOrUrl.startsWith("https://") || parentIdOrUrl.contains("/")) {
+        resolveOneDriveFolderId(graphClient, parentIdOrUrl)
     } else {
-        val errText = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-        throw Exception("Error creating folder $folderName: HTTP ${conn.responseCode} ${errText ?: ""}")
+        parentIdOrUrl
     }
+    val (driveId, itemId) = parseDriveAndItemId(graphClient, resolvedId)
+
+    val newFolder = DriveItem().apply {
+        name = folderName
+        folder = Folder()
+        additionalData = mapOf("@microsoft.graph.conflictBehavior" to "replace")
+    }
+
+    val createdItem = graphClient.drives()
+        .byDriveId(driveId)
+        .items()
+        .byDriveItemId(itemId)
+        .children()
+        .post(newFolder) ?: throw Exception("Error creating folder $folderName")
+
+    val createdId = createdItem.id ?: throw Exception("Created folder has null id")
+    return if (createdId.contains("|")) createdId else "$driveId|$createdId"
 }
 
-fun uploadOneDriveFile(token: String, parentFolderId: String, fileName: String, fileBytes: ByteArray, contentType: String = "application/octet-stream"): OneDriveItem {
+fun getOrCreateOneDriveFolder(token: String, parentIdOrUrl: String, folderName: String): String {
+    return getOrCreateOneDriveFolder(createGraphClient(token), parentIdOrUrl, folderName)
+}
+
+fun uploadOneDriveFile(
+    graphClient: GraphServiceClient,
+    parentFolderId: String,
+    fileName: String,
+    fileBytes: ByteArray,
+    contentType: String = "application/octet-stream"
+): OneDriveItem {
+    val (driveId, itemId) = parseDriveAndItemId(graphClient, parentFolderId)
     val encodedName = encodeFileName(fileName)
-    val endpoint = "https://graph.microsoft.com/v1.0/me/drive/items/$parentFolderId:/$encodedName:/content"
+    val inputStream = java.io.ByteArrayInputStream(fileBytes)
 
-    val url = java.net.URL(endpoint)
-    val conn = url.openConnection() as java.net.HttpURLConnection
-    conn.requestMethod = "PUT"
-    conn.connectTimeout = 30000
-    conn.readTimeout = 120000
-    conn.setRequestProperty("Authorization", "Bearer $token")
-    conn.setRequestProperty("Content-Type", contentType)
+    val uploadedItem = graphClient.drives()
+        .byDriveId(driveId)
+        .items()
+        .byDriveItemId("$itemId:/$encodedName:")
+        .content()
+        .put(inputStream) ?: throw Exception("Error uploading $fileName")
 
-    conn.setFixedLengthStreamingMode(fileBytes.size)
-    conn.doOutput = true
+    val itemIdStr = uploadedItem.id ?: ""
+    val fullId = if (itemIdStr.contains("|")) itemIdStr else "$driveId|$itemIdStr"
+    return OneDriveItem(
+        id = fullId,
+        name = uploadedItem.name ?: fileName,
+        size = uploadedItem.size ?: fileBytes.size.toLong(),
+        lastModifiedTime = uploadedItem.lastModifiedDateTime?.toString() ?: "",
+        downloadUrl = uploadedItem.additionalData?.get("@microsoft.graph.downloadUrl")?.toString(),
+        isFolder = (uploadedItem.folder != null)
+    )
+}
 
-    conn.outputStream.use { netOut ->
-        netOut.write(fileBytes)
-    }
+fun uploadOneDriveFile(
+    token: String,
+    parentFolderId: String,
+    fileName: String,
+    fileBytes: ByteArray,
+    contentType: String = "application/octet-stream"
+): OneDriveItem {
+    return uploadOneDriveFile(createGraphClient(token), parentFolderId, fileName, fileBytes, contentType)
+}
 
-    if (conn.responseCode == 200 || conn.responseCode == 201) {
-        val res = conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        val obj = JSONObject(res)
-        return OneDriveItem(
-            id = obj.getString("id"),
-            name = obj.getString("name"),
-            size = obj.optLong("size", 0L),
-            lastModifiedTime = obj.optString("lastModifiedDateTime", ""),
-            downloadUrl = obj.optString("@microsoft.graph.downloadUrl", null),
-            isFolder = obj.has("folder")
-        )
-    } else {
-        val errText = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-        throw Exception("Error uploading $fileName: HTTP ${conn.responseCode} ${errText ?: ""}")
-    }
+fun deleteOneDriveFile(graphClient: GraphServiceClient, fileId: String) {
+    val (driveId, itemId) = parseDriveAndItemId(graphClient, fileId)
+    graphClient.drives()
+        .byDriveId(driveId)
+        .items()
+        .byDriveItemId(itemId)
+        .delete()
 }
 
 fun deleteOneDriveFile(token: String, fileId: String) {
-    val endpoint = "https://graph.microsoft.com/v1.0/me/drive/items/$fileId"
-    val url = java.net.URL(endpoint)
-    val conn = url.openConnection() as java.net.HttpURLConnection
-    conn.requestMethod = "DELETE"
-    conn.setRequestProperty("Authorization", "Bearer $token")
-    conn.responseCode // execute
+    deleteOneDriveFile(createGraphClient(token), fileId)
 }
 
-private fun openOneDriveInputStream(token: String, item: OneDriveItem): Pair<InputStream, Long> {
-    val urlStr = item.downloadUrl ?: "https://graph.microsoft.com/v1.0/me/drive/items/${item.id}/content"
-    var currentUrl = urlStr
-    for (redirect in 0..5) {
-        val url = java.net.URL(currentUrl)
-        val conn = url.openConnection() as java.net.HttpURLConnection
-        conn.instanceFollowRedirects = false
-        conn.requestMethod = "GET"
-        conn.connectTimeout = 30000
-        conn.readTimeout = 120000
-        if (currentUrl.contains("graph.microsoft.com")) {
-            conn.setRequestProperty("Authorization", "Bearer $token")
-        }
+private fun openOneDriveInputStream(graphClient: GraphServiceClient, item: OneDriveItem): Pair<InputStream, Long> {
+    if (!item.downloadUrl.isNullOrEmpty()) {
+        var currentUrl = item.downloadUrl
+        for (redirect in 0..5) {
+            val url = java.net.URL(currentUrl)
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.instanceFollowRedirects = false
+            conn.requestMethod = "GET"
+            conn.connectTimeout = 30000
+            conn.readTimeout = 120000
 
-        val code = conn.responseCode
-        if (code == 301 || code == 302 || code == 303 || code == 307 || code == 308) {
-            val location = conn.getHeaderField("Location")
-            if (location != null) {
-                currentUrl = location
-                continue
+            val code = conn.responseCode
+            if (code in 301..308) {
+                val location = conn.getHeaderField("Location")
+                if (location != null) {
+                    currentUrl = location
+                    continue
+                }
             }
+            if (code == 200) {
+                val length = conn.contentLengthLong.let { if (it > 0) it else item.size }
+                return conn.inputStream to length
+            }
+            break
         }
-        if (code == 200) {
-            val length = conn.contentLengthLong.let { if (it > 0) it else item.size }
-            return conn.inputStream to length
-        }
-        val errText = try { conn.errorStream?.bufferedReader()?.use { it.readText() } } catch (e: Exception) { null }
-        throw Exception("Error opening $urlStr: HTTP $code ${errText ?: ""}")
     }
-    throw Exception("Too many redirects for $urlStr")
+
+    val (driveId, itemId) = parseDriveAndItemId(graphClient, item.id)
+    val inputStream = graphClient.drives()
+        .byDriveId(driveId)
+        .items()
+        .byDriveItemId(itemId)
+        .content()
+        .get() ?: throw Exception("Cannot open stream for ${item.name}")
+
+    return inputStream to item.size
 }
 
-fun downloadOneDriveText(token: String, item: OneDriveItem): String {
-    val (input, _) = openOneDriveInputStream(token, item)
+fun downloadOneDriveText(graphClient: GraphServiceClient, item: OneDriveItem): String {
+    val (input, _) = openOneDriveInputStream(graphClient, item)
     return input.bufferedReader(Charsets.UTF_8).use { it.readText() }
 }
 
+fun downloadOneDriveText(token: String, item: OneDriveItem): String {
+    return downloadOneDriveText(createGraphClient(token), item)
+}
+
 suspend fun downloadOneDriveFileWithProgress(
-    token: String,
+    graphClient: GraphServiceClient,
     item: OneDriveItem,
     outputStream: OutputStream,
     onProgress: suspend (Int) -> Unit
 ) {
-    val (inStream, totalSize) = openOneDriveInputStream(token, item)
+    val (inStream, totalSize) = openOneDriveInputStream(graphClient, item)
     var totalRead = 0L
 
     inStream.use { input ->
@@ -353,4 +387,13 @@ suspend fun downloadOneDriveFileWithProgress(
             output.flush()
         }
     }
+}
+
+suspend fun downloadOneDriveFileWithProgress(
+    token: String,
+    item: OneDriveItem,
+    outputStream: OutputStream,
+    onProgress: suspend (Int) -> Unit
+) {
+    downloadOneDriveFileWithProgress(createGraphClient(token), item, outputStream, onProgress)
 }

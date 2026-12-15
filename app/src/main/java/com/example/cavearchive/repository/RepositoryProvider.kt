@@ -72,13 +72,13 @@ class OneDriveRepositoryProvider(
     override suspend fun logout(context: Context, onLog: ((String, Color) -> Unit)?) {}
 
     override suspend fun resolveFolderId(context: Context, folderIdOrUrl: String): String {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
-        return resolveOneDriveFolderId(token, folderIdOrUrl)
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
+        return resolveOneDriveFolderId(graphClient, folderIdOrUrl)
     }
 
     override suspend fun listChildren(context: Context, folderIdOrUrl: String): List<RemoteFileItem> {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
-        val items = listOneDriveFolderChildren(token, folderIdOrUrl)
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
+        val items = listOneDriveFolderChildren(graphClient, folderIdOrUrl)
         return items.map {
             RemoteFileItem(
                 id = it.id,
@@ -92,9 +92,9 @@ class OneDriveRepositoryProvider(
     }
 
     override suspend fun downloadText(context: Context, item: RemoteFileItem): String {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
         val oneDriveItem = OneDriveItem(item.id, item.name, item.size, item.lastModifiedTime, item.downloadUrl, item.isFolder)
-        return downloadOneDriveText(token, oneDriveItem)
+        return downloadOneDriveText(graphClient, oneDriveItem)
     }
 
     override suspend fun downloadFileWithProgress(
@@ -103,14 +103,14 @@ class OneDriveRepositoryProvider(
         outputStream: OutputStream,
         onProgress: suspend (Int) -> Unit
     ) {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
         val oneDriveItem = OneDriveItem(item.id, item.name, item.size, item.lastModifiedTime, item.downloadUrl, item.isFolder)
-        downloadOneDriveFileWithProgress(token, oneDriveItem, outputStream, onProgress)
+        downloadOneDriveFileWithProgress(graphClient, oneDriveItem, outputStream, onProgress)
     }
 
     override suspend fun getOrCreateFolder(context: Context, parentFolderIdOrUrl: String, folderName: String): String {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
-        return getOrCreateOneDriveFolder(token, parentFolderIdOrUrl, folderName)
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
+        return getOrCreateOneDriveFolder(graphClient, parentFolderIdOrUrl, folderName)
     }
 
     override suspend fun uploadFile(
@@ -120,8 +120,8 @@ class OneDriveRepositoryProvider(
         fileBytes: ByteArray,
         contentType: String
     ): RemoteFileItem {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
-        val uploaded = uploadOneDriveFile(token, parentFolderIdOrUrl, fileName, fileBytes, contentType)
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
+        val uploaded = uploadOneDriveFile(graphClient, parentFolderIdOrUrl, fileName, fileBytes, contentType)
         return RemoteFileItem(
             id = uploaded.id,
             name = uploaded.name,
@@ -133,8 +133,8 @@ class OneDriveRepositoryProvider(
     }
 
     override suspend fun deleteFile(context: Context, fileId: String) {
-        val token = getOneDriveToken(context, msalApp) ?: throw Exception("OneDrive token not available")
-        deleteOneDriveFile(token, fileId)
+        val graphClient = getGraphClient(context, msalApp) ?: throw Exception("OneDrive token not available")
+        deleteOneDriveFile(graphClient, fileId)
     }
 }
 
